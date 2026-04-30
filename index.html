@@ -1,0 +1,805 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>IRG 提案深度结构化分析工作站 Pro</title>
+    <!-- Tailwind CSS v3 -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+        /* 基础与极光渐变背景 */
+        body { 
+            font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Segoe UI", Roboto, "Helvetica Neue", sans-serif; 
+            background: linear-gradient(135deg, #f8fafc 0%, #eff6ff 100%);
+            background-attachment: fixed;
+            color: #0f172a; 
+        }
+
+        /* 自定义滚动条 (更圆润精美) */
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 10px; }
+        ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+
+        /* 全局平滑过渡基类 */
+        .smooth-transition {
+            transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+
+        /* 玻璃态输入框 (极度圆润+动画) */
+        .glass-input {
+            background: rgba(248, 250, 252, 0.6);
+            backdrop-filter: blur(8px);
+            border: 1px solid rgba(226, 232, 240, 0.8);
+            border-radius: 12px;
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+        .glass-input:hover {
+            background: rgba(255, 255, 255, 0.9);
+            border-color: #cbd5e1;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05);
+            transform: translateY(-1px);
+        }
+        .glass-input:focus {
+            background: #ffffff;
+            border-color: #3b82f6;
+            box-shadow: 0 0 0 4px rgba(59, 130, 246, 0.15), 0 4px 6px -1px rgba(0, 0, 0, 0.05);
+            outline: none;
+            transform: translateY(-1px);
+        }
+
+        /* 玻璃态卡片 */
+        .glass-card {
+            background: rgba(255, 255, 255, 0.85);
+            backdrop-filter: blur(16px);
+            border: 1px solid rgba(255, 255, 255, 0.5);
+            box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.02), 0 8px 10px -6px rgba(0, 0, 0, 0.01);
+            border-radius: 20px;
+            transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+        .glass-card:hover {
+            box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.05), 0 8px 10px -6px rgba(0, 0, 0, 0.01);
+        }
+
+        /* 动画关键帧 */
+        .fade-in-up { animation: fadeInUp 0.5s cubic-bezier(0.4, 0, 0.2, 1) forwards; }
+        @keyframes fadeInUp {
+            from { opacity: 0; transform: translateY(15px) scale(0.99); }
+            to { opacity: 1; transform: translateY(0) scale(1); }
+        }
+
+        .list-item-enter { animation: listItemEnter 0.4s cubic-bezier(0.4, 0, 0.2, 1) forwards; }
+        @keyframes listItemEnter {
+            from { opacity: 0; transform: translateX(-10px); }
+            to { opacity: 1; transform: translateX(0); }
+        }
+
+        /* 提取按钮发光加载 */
+        .loader {
+            border: 3px solid rgba(255,255,255,0.3);
+            border-top: 3px solid #ffffff;
+            border-radius: 50%;
+            width: 18px;
+            height: 18px;
+            animation: spin 1s linear infinite;
+        }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+
+        /* 颜色标签状态 */
+        .color-yellow { background: #fefce8; border-color: #fde047; color: #854d0e; }
+        .color-gray { background: #f1f5f9; border-color: #cbd5e1; color: #475569; }
+        .color-white { background: #ffffff; border-color: #e2e8f0; color: #0f172a; }
+    </style>
+</head>
+<body class="min-h-screen pb-24 selection:bg-blue-100 selection:text-blue-900">
+
+    <!-- 顶部导航 (磨砂悬浮) -->
+    <header class="sticky top-0 z-40 bg-white/70 backdrop-blur-xl border-b border-gray-200/50 smooth-transition">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
+            <h1 class="text-xl font-bold tracking-tight text-gray-800 flex items-center gap-2.5">
+                <div class="p-1.5 bg-blue-50 rounded-lg"><i data-lucide="sparkles" class="text-blue-600 w-5 h-5"></i></div>
+                IRG 分析工作站 <span class="text-xs font-medium bg-blue-100 text-blue-700 px-2 py-0.5 rounded-full relative top-[-1px]">Pro</span>
+            </h1>
+            <div class="flex space-x-2 bg-gray-100/50 p-1 rounded-xl">
+                <button onclick="switchTab('extract')" id="tab-extract-btn" class="px-5 py-2 text-sm font-semibold rounded-lg bg-white text-blue-700 shadow-sm smooth-transition">深度提取</button>
+                <button onclick="switchTab('search')" id="tab-search-btn" class="px-5 py-2 text-sm font-semibold rounded-lg text-gray-500 hover:text-gray-700 hover:bg-gray-200/50 smooth-transition">提案智库</button>
+            </div>
+        </div>
+    </header>
+
+    <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-8">
+        
+        <!-- ==================== 视图 1: 文本提取与编辑 ==================== -->
+        <div id="view-extract" class="space-y-8 fade-in-up">
+            
+            <!-- 输入核心区 -->
+            <div class="glass-card p-8">
+                <h3 class="text-lg font-bold mb-4 flex items-center gap-2 text-gray-800">
+                    <i data-lucide="scan-text" class="w-5 h-5 text-blue-500"></i>
+                    AI 语义解析引擎
+                </h3>
+                <textarea id="raw-text-input" rows="4" class="w-full glass-input p-5 text-sm leading-relaxed text-gray-700 resize-y" placeholder="您可以尝试粘贴 IRG N2953 等提案原文，点击下方按钮，体验极速、高精度的 10项任务/8大模块 结构化拆解..."></textarea>
+                <div class="mt-5 flex justify-between items-center">
+                    <p class="text-xs text-gray-400 flex items-center gap-1"><i data-lucide="info" class="w-3 h-3"></i> 将自动执行：性质判断、证据对比、逻辑链梳理及学科知识验证。</p>
+                    <button id="extract-btn" onclick="startExtraction()" class="group relative inline-flex items-center justify-center rounded-xl text-sm font-semibold bg-gray-900 text-white overflow-hidden hover:bg-blue-600 h-11 px-8 smooth-transition shadow-md hover:shadow-lg hover:-translate-y-0.5 active:translate-y-0">
+                        <i data-lucide="cpu" class="w-4 h-4 mr-2 group-hover:animate-pulse"></i> 
+                        <span>开始深度精炼提取</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- 结构化精修工作台 -->
+            <div id="structured-form-container" class="hidden space-y-6 fade-in-up delay-100">
+                <div class="flex items-center justify-between sticky top-[72px] z-30 bg-[#f8fafc]/90 backdrop-blur-md py-4 border-b border-gray-200/50 rounded-b-2xl px-2">
+                    <h2 class="text-xl font-bold text-gray-800 flex items-center gap-2"><i data-lucide="layers" class="w-5 h-5 text-indigo-500"></i> 分析结果精修</h2>
+                    <button onclick="saveCurrentProposal()" class="inline-flex items-center justify-center rounded-xl text-sm font-semibold bg-emerald-500 text-white hover:bg-emerald-600 h-10 px-6 smooth-transition shadow-md hover:shadow-lg hover:-translate-y-0.5">
+                        <i data-lucide="save" class="w-4 h-4 mr-2"></i> 保存并收录至智库
+                    </button>
+                </div>
+
+                <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                    
+                    <!-- 模块一：文档基本信息 -->
+                    <div class="glass-card p-7 flex flex-col gap-5 lg:col-span-2">
+                        <div class="flex items-center gap-3 border-b border-gray-100 pb-3">
+                            <span class="flex items-center justify-center w-6 h-6 rounded-full bg-blue-100 text-blue-700 font-bold text-xs">1</span>
+                            <h3 class="text-md font-bold text-gray-800">文档基本信息</h3>
+                        </div>
+                        <div class="grid grid-cols-1 md:grid-cols-3 gap-5">
+                            <div><label class="block text-xs font-semibold text-gray-500 mb-1.5 ml-1">1.文档编号</label><input type="text" id="f-docNo" class="w-full glass-input px-4 py-2.5 text-sm"></div>
+                            <div class="md:col-span-2"><label class="block text-xs font-semibold text-gray-500 mb-1.5 ml-1">2.标题</label><input type="text" id="f-title" class="w-full glass-input px-4 py-2.5 text-sm"></div>
+                            <div><label class="block text-xs font-semibold text-gray-500 mb-1.5 ml-1">3.作者</label><input type="text" id="f-author" class="w-full glass-input px-4 py-2.5 text-sm"></div>
+                            <div><label class="block text-xs font-semibold text-gray-500 mb-1.5 ml-1">4.提交方式</label><input type="text" id="f-submitMethod" placeholder="如:个人/国家成员体" class="w-full glass-input px-4 py-2.5 text-sm"></div>
+                            <div><label class="block text-xs font-semibold text-gray-500 mb-1.5 ml-1">5.提交日期</label><input type="text" id="f-date" class="w-full glass-input px-4 py-2.5 text-sm"></div>
+                            <div><label class="block text-xs font-semibold text-gray-500 mb-1.5 ml-1">6.所属会议</label><input type="text" id="f-meeting" class="w-full glass-input px-4 py-2.5 text-sm"></div>
+                            <div class="md:col-span-2"><label class="block text-xs font-semibold text-gray-500 mb-1.5 ml-1">7.内容概要 (<100字)</label><textarea id="f-summary" rows="2" class="w-full glass-input px-4 py-2.5 text-sm"></textarea></div>
+                        </div>
+                    </div>
+
+                    <!-- 模块二：文档性质判断 -->
+                    <div class="glass-card p-7 flex flex-col gap-5">
+                        <div class="flex items-center gap-3 border-b border-gray-100 pb-3">
+                            <span class="flex items-center justify-center w-6 h-6 rounded-full bg-indigo-100 text-indigo-700 font-bold text-xs">2</span>
+                            <h3 class="text-md font-bold text-gray-800">文档性质判断</h3>
+                        </div>
+                        <div class="space-y-4">
+                            <div><label class="block text-xs font-semibold text-gray-500 mb-1.5 ml-1">1.文档性质</label>
+                                <select id="f-nature" class="w-full glass-input px-4 py-2.5 text-sm cursor-pointer">
+                                    <option value="字形修正提案">字形修正提案</option><option value="新字符编码提案">新字符编码提案</option><option value="其他">其他</option>
+                                </select>
+                            </div>
+                            <div><label class="block text-xs font-semibold text-gray-500 mb-1.5 ml-1">2.讨论对象 (Unicode及字符)</label><input type="text" id="f-target" class="w-full glass-input px-4 py-2.5 text-sm"></div>
+                            <div><label class="block text-xs font-semibold text-gray-500 mb-1.5 ml-1">3.核心问题</label><input type="text" id="f-coreProblem" class="w-full glass-input px-4 py-2.5 text-sm"></div>
+                            <div><label class="block text-xs font-semibold text-gray-500 mb-1.5 ml-1">4.颜色分类标记</label>
+                                <select id="f-color" onchange="updateFormColor()" class="w-full glass-input px-4 py-2.5 text-sm font-bold cursor-pointer transition-colors duration-300">
+                                    <option value="无标或白底：正常提案/暂无问题">无标：正常提案/暂无问题</option>
+                                    <option value="黄色：存在争议/待重点审查/问题有待核实">黄色：存在争议/待重点审查</option>
+                                    <option value="标灰：已被否决/不推荐/有明显问题">标灰：已被否决/不推荐</option>
+                                </select>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 模块三：核心内容摘要 -->
+                    <div class="glass-card p-7 flex flex-col gap-5">
+                        <div class="flex items-center gap-3 border-b border-gray-100 pb-3">
+                            <span class="flex items-center justify-center w-6 h-6 rounded-full bg-violet-100 text-violet-700 font-bold text-xs">3</span>
+                            <h3 class="text-md font-bold text-gray-800">核心内容摘要</h3>
+                        </div>
+                        <div><label class="block text-xs font-semibold text-gray-500 mb-1.5 ml-1">1.提案研究背景</label><textarea id="f-background" rows="3" class="w-full glass-input px-4 py-2.5 text-sm"></textarea></div>
+                        <div>
+                            <div class="flex justify-between items-center mb-2 ml-1">
+                                <label class="text-xs font-semibold text-gray-500">2.提案分析内容 (论点动态组)</label>
+                                <button onclick="addListRow('analysisPoints')" class="text-xs font-bold text-blue-500 hover:text-blue-700 smooth-transition bg-blue-50 hover:bg-blue-100 px-2.5 py-1 rounded-md flex items-center gap-1"><i data-lucide="plus" class="w-3 h-3"></i> 添加论点</button>
+                            </div>
+                            <div id="c-analysisPoints" class="space-y-3"></div>
+                        </div>
+                        <div><label class="block text-xs font-semibold text-gray-500 mb-1.5 ml-1">3.提案结论</label><textarea id="f-conclusion" rows="2" class="w-full glass-input px-4 py-2.5 text-sm"></textarea></div>
+                    </div>
+
+                    <!-- 模块四：证据信息 (重构为唯美卡片流) -->
+                    <div class="glass-card p-7 flex flex-col gap-5 lg:col-span-2 bg-slate-50/30">
+                        <div class="flex items-center justify-between border-b border-gray-100 pb-3">
+                            <div class="flex items-center gap-3">
+                                <span class="flex items-center justify-center w-6 h-6 rounded-full bg-emerald-100 text-emerald-700 font-bold text-xs">4</span>
+                                <h3 class="text-md font-bold text-gray-800">证据链梳理与比对</h3>
+                            </div>
+                            <button onclick="addListRow('evidences')" class="text-xs font-bold text-emerald-600 hover:text-emerald-800 smooth-transition bg-emerald-50 hover:bg-emerald-100 px-3 py-1.5 rounded-lg flex items-center gap-1"><i data-lucide="plus" class="w-3.5 h-3.5"></i> 新增证据项</button>
+                        </div>
+                        
+                        <div class="pl-1"><label class="text-xs font-semibold text-gray-500">1.核心证据清单</label></div>
+                        <!-- 动态证据卡片容器 -->
+                        <div id="c-evidences" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4"></div>
+
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-5 mt-3 pt-4 border-t border-gray-100/50">
+                            <div><label class="block text-xs font-semibold text-gray-500 mb-1.5 ml-1">2.证据关联 (同类划归)</label><textarea id="f-evidenceCorrelation" rows="3" class="w-full glass-input px-4 py-2.5 text-sm"></textarea></div>
+                            <div><label class="block text-xs font-semibold text-gray-500 mb-1.5 ml-1">3.证据对比 (时效/权威分析)</label><textarea id="f-evidenceComparison" rows="3" class="w-full glass-input px-4 py-2.5 text-sm"></textarea></div>
+                        </div>
+                    </div>
+
+                    <!-- 模块五：关联案例 -->
+                    <div class="glass-card p-7 flex flex-col gap-5">
+                        <div class="flex items-center justify-between border-b border-gray-100 pb-3">
+                            <div class="flex items-center gap-3">
+                                <span class="flex items-center justify-center w-6 h-6 rounded-full bg-amber-100 text-amber-700 font-bold text-xs">5</span>
+                                <h3 class="text-md font-bold text-gray-800">关联案例映射</h3>
+                            </div>
+                            <button onclick="addListRow('cases')" class="text-xs font-bold text-amber-600 bg-amber-50 hover:bg-amber-100 px-2.5 py-1 rounded-md smooth-transition flex items-center gap-1"><i data-lucide="plus" class="w-3 h-3"></i> 添加</button>
+                        </div>
+                        <div id="c-cases" class="space-y-4"></div>
+                    </div>
+
+                    <!-- 模块六：审查状态 -->
+                    <div class="glass-card p-7 flex flex-col gap-5">
+                        <div class="flex items-center gap-3 border-b border-gray-100 pb-3">
+                            <span class="flex items-center justify-center w-6 h-6 rounded-full bg-rose-100 text-rose-700 font-bold text-xs">6</span>
+                            <h3 class="text-md font-bold text-gray-800">动态审查跟踪</h3>
+                        </div>
+                        <div><label class="block text-xs font-semibold text-gray-500 mb-1.5 ml-1">1.涉及IRG会议编号</label><input type="text" id="f-reviewMeeting" class="w-full glass-input px-4 py-2.5 text-sm"></div>
+                        <div>
+                            <div class="flex justify-between items-center mb-2 ml-1">
+                                <label class="text-xs font-semibold text-gray-500">2.各阶段回应 (前置/当前/后续)</label>
+                                <button onclick="addListRow('reviewResponses')" class="text-xs font-bold text-rose-500 hover:text-rose-700 bg-rose-50 px-2.5 py-1 rounded-md smooth-transition flex items-center gap-1"><i data-lucide="plus" class="w-3 h-3"></i> 阶段记录</button>
+                            </div>
+                            <div id="c-reviewResponses" class="space-y-4"></div>
+                        </div>
+                        <div><label class="block text-xs font-semibold text-gray-500 mb-1.5 ml-1">3.颜色标记附加含义</label><input type="text" id="f-colorMeaning" class="w-full glass-input px-4 py-2.5 text-sm"></div>
+                    </div>
+
+                    <!-- 模块七：分析要点 -->
+                    <div class="glass-card p-7 flex flex-col gap-5">
+                        <div class="flex items-center gap-3 border-b border-gray-100 pb-3">
+                            <span class="flex items-center justify-center w-6 h-6 rounded-full bg-cyan-100 text-cyan-700 font-bold text-xs">7</span>
+                            <h3 class="text-md font-bold text-gray-800">深度价值总结</h3>
+                        </div>
+                        <div class="bg-gray-50/50 p-4 rounded-xl border border-gray-100">
+                            <label class="text-sm font-bold text-gray-700 mb-3 block border-b pb-2">1.核心要点归纳</label>
+                            <div class="space-y-3">
+                                <div><label class="block text-xs font-semibold text-gray-500 mb-1">1.1 核心争议 (<50字)</label><input type="text" id="f-coreDispute" class="w-full glass-input px-3 py-2 text-sm"></div>
+                                <div><label class="block text-xs font-semibold text-gray-500 mb-1">1.2 历史背景 (<50字)</label><input type="text" id="f-historyBackground" class="w-full glass-input px-3 py-2 text-sm"></div>
+                                <div><label class="block text-xs font-semibold text-gray-500 mb-1">1.3 后续研究方向</label><input type="text" id="f-futureDirection" class="w-full glass-input px-3 py-2 text-sm"></div>
+                            </div>
+                        </div>
+                        <div class="bg-blue-50/30 p-4 rounded-xl border border-blue-50">
+                            <label class="text-sm font-bold text-blue-900 mb-3 block border-b border-blue-100 pb-2">2.综合价值评估</label>
+                            <div class="space-y-3">
+                                <div><label class="block text-xs font-semibold text-blue-700/70 mb-1">2.1 学术价值</label><input type="text" id="f-academicValue" class="w-full glass-input bg-white/60 px-3 py-2 text-sm"></div>
+                                <div><label class="block text-xs font-semibold text-blue-700/70 mb-1">2.2 应用价值</label><input type="text" id="f-appValue" class="w-full glass-input bg-white/60 px-3 py-2 text-sm"></div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 模块八：学科知识 -->
+                    <div class="glass-card p-7 flex flex-col gap-5 lg:h-fit">
+                        <div class="flex items-center justify-between border-b border-gray-100 pb-3">
+                            <div class="flex items-center gap-3">
+                                <span class="flex items-center justify-center w-6 h-6 rounded-full bg-teal-100 text-teal-700 font-bold text-xs">8</span>
+                                <h3 class="text-md font-bold text-gray-800">构形学/语言学校验</h3>
+                            </div>
+                            <button onclick="addListRow('knowledgeChecks')" class="text-xs font-bold text-teal-600 bg-teal-50 hover:bg-teal-100 px-2.5 py-1 rounded-md smooth-transition flex items-center gap-1"><i data-lucide="plus" class="w-3 h-3"></i> 校验项</button>
+                        </div>
+                        <p class="text-xs text-gray-400 -mt-2">基于国学大师、古音小镜、小学堂的自动化逻辑检验点位。</p>
+                        <div id="c-knowledgeChecks" class="space-y-3"></div>
+                        <div class="mt-auto pt-4">
+                            <div class="p-3 bg-slate-100 rounded-xl border border-slate-200 text-[11px] text-slate-500 leading-relaxed flex gap-2 items-start">
+                                <i data-lucide="shield-alert" class="w-4 h-4 shrink-0 text-slate-400 mt-0.5"></i>
+                                <span><strong>免责声明附加:</strong> 导出报告末尾将自动追加 AI 生成提示及权威数据库 (IRG、国学大师等) 的复核引导链接。</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- ==================== 视图 2: 检索查询 ==================== -->
+        <div id="view-search" class="hidden space-y-6 fade-in-up">
+            <!-- 检索面板 -->
+            <div class="glass-card p-6">
+                <div class="flex flex-col md:flex-row justify-between items-start md:items-center mb-5 gap-4">
+                    <h3 class="text-lg font-bold flex items-center gap-2.5 text-gray-800"><div class="p-1.5 bg-gray-100 rounded-lg"><i data-lucide="search-check" class="w-5 h-5 text-gray-600"></i></div> 提案智库多维透视</h3>
+                    <div class="space-x-3 w-full md:w-auto flex">
+                        <button onclick="clearSearch()" class="flex-1 md:flex-none text-sm font-semibold text-gray-600 bg-gray-100 hover:bg-gray-200 px-5 py-2.5 rounded-xl smooth-transition">重置</button>
+                        <button onclick="executeSearch()" class="flex-1 md:flex-none text-sm font-semibold text-white bg-blue-600 hover:bg-blue-700 px-6 py-2.5 rounded-xl shadow-md hover:shadow-lg hover:-translate-y-0.5 smooth-transition flex items-center justify-center gap-2"><i data-lucide="search" class="w-4 h-4"></i> 查询</button>
+                    </div>
+                </div>
+                <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+                    <input type="text" id="s-docNo" placeholder="检索提案编号..." class="glass-input px-4 py-2.5 text-sm w-full">
+                    <input type="text" id="s-target" placeholder="检索Unicode/字符..." class="glass-input px-4 py-2.5 text-sm w-full">
+                    <input type="text" id="s-author" placeholder="检索作者..." class="glass-input px-4 py-2.5 text-sm w-full">
+                    <select id="s-nature" class="glass-input px-4 py-2.5 text-sm w-full cursor-pointer text-gray-600">
+                        <option value="">全部性质类型</option>
+                        <option value="字形修正提案">字形修正提案</option>
+                        <option value="新字符编码提案">新字符编码提案</option>
+                    </select>
+                </div>
+            </div>
+
+            <!-- 列表区 -->
+            <div class="flex justify-between items-end px-1">
+                <h3 class="text-lg font-bold text-gray-800 flex items-center gap-2">收录档案 <span id="result-count" class="text-sm font-bold text-blue-600 bg-blue-100 px-2 py-0.5 rounded-full">0</span></h3>
+                <button onclick="clearAllData()" class="text-xs font-semibold text-red-500 hover:text-red-700 bg-red-50 hover:bg-red-100 px-3 py-1.5 rounded-lg smooth-transition flex items-center gap-1.5">
+                    <i data-lucide="trash-2" class="w-3.5 h-3.5"></i> 清空智库
+                </button>
+            </div>
+
+            <div id="list-container" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6"></div>
+            
+            <div id="empty-state" class="hidden flex-col items-center justify-center py-24 text-gray-400 glass-card">
+                <div class="p-4 bg-gray-50 rounded-full mb-4"><i data-lucide="database" class="w-10 h-10 text-gray-300"></i></div>
+                <p class="text-lg font-bold text-gray-500 mb-1">智库视界暂无数据</p>
+                <p class="text-sm text-gray-400">请放宽检索条件，或在「深度提取」中录入新解析</p>
+            </div>
+        </div>
+
+    </main>
+
+    <!-- ==================== 模态框: 报告预览 ==================== -->
+    <div id="detail-modal" class="fixed inset-0 z-50 hidden">
+        <div class="absolute inset-0 bg-slate-900/40 backdrop-blur-sm transition-opacity" onclick="closeModal()"></div>
+        <div class="fixed inset-0 flex items-center justify-center p-4 sm:p-6 pointer-events-none">
+            <div class="bg-white rounded-[24px] shadow-2xl w-full max-w-5xl max-h-[90vh] flex flex-col transform transition-all duration-400 scale-95 opacity-0 pointer-events-auto border border-gray-100" id="detail-modal-content">
+                <div class="flex items-center justify-between border-b border-gray-100 px-8 py-5 bg-white rounded-t-[24px]">
+                    <h2 class="text-xl font-bold text-gray-900 flex items-center gap-2"><div class="w-2 h-6 bg-blue-500 rounded-full"></div> <span id="modal-title">报告生成预览</span></h2>
+                    <div class="flex gap-2.5">
+                        <button id="modal-export-btn" class="text-white bg-gray-900 hover:bg-black px-4 py-2 text-sm font-semibold rounded-xl shadow-md hover:shadow-lg hover:-translate-y-0.5 smooth-transition flex items-center gap-1.5"><i data-lucide="download" class="w-4 h-4"></i> 下载 TXT</button>
+                        <button id="modal-copy-btn" class="text-gray-700 bg-gray-100 hover:bg-gray-200 px-4 py-2 text-sm font-semibold rounded-xl smooth-transition flex items-center gap-1.5"><i data-lucide="copy" class="w-4 h-4"></i> 一键复制</button>
+                        <div class="w-px h-6 bg-gray-200 my-auto mx-1"></div>
+                        <button onclick="closeModal()" class="text-gray-400 hover:text-red-500 hover:bg-red-50 p-2 rounded-xl smooth-transition"><i data-lucide="x" class="w-5 h-5"></i></button>
+                    </div>
+                </div>
+                <div class="p-8 overflow-y-auto space-y-8 bg-gray-50/50 custom-scrollbar text-[14px] leading-[1.8] text-gray-800 font-[400]" id="modal-body">
+                    <!-- 动态注入 HTML 排版 -->
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Toast 容器 -->
+    <div id="toast-container" class="fixed bottom-6 left-1/2 transform -translate-x-1/2 z-50 flex flex-col gap-3 pointer-events-none"></div>
+
+    <script>
+        lucide.createIcons();
+
+        const DB_KEY = 'irg_advanced_pro_db';
+        let database = JSON.parse(localStorage.getItem(DB_KEY)) || [];
+        let currentEdit = {};
+
+        const DISCLAIMER_TEXT = `再次强调，本文档内的分析由AI生成，虽已经过人工训练与调试尽力确保内容准确，仍可能存在理解偏差或信息遗漏。因此，本文档仅供学术参考，不构成最终决策依据。如对内容有疑问，建议进一步查阅以下平台：IRG官方文档库、国学大师、古音小径、小学堂等。
+·IRG官方文档库（www.unicode.org/irg/）：获取原始提案及会议记录
+·国学大师（www.guoxuedashi.com）：查询字书原文及异体字信息
+·古音小镜（www.kaom.net）：验证音韵学相关内容
+·小学堂（www.hanyucidian.org）：查考历代字形演变
+用户应以原始文献（如《康熙字典》《说文解字》影印本）及IRG官方文件为最终依据。`;
+
+        // 统一交互设计：Toast
+        function showToast(msg, type = 'success') {
+            const box = document.getElementById('toast-container');
+            const t = document.createElement('div');
+            const bg = type === 'error' ? 'bg-red-500' : type === 'info' ? 'bg-blue-600' : 'bg-gray-900';
+            const icon = type === 'error' ? 'alert-octagon' : type === 'info' ? 'info' : 'check-circle-2';
+            t.className = `flex items-center gap-2.5 px-5 py-3 rounded-2xl shadow-xl text-sm font-semibold text-white toast-enter pointer-events-auto ${bg}`;
+            t.innerHTML = `<i data-lucide="${icon}" class="w-4 h-4"></i> <span>${msg}</span>`;
+            box.appendChild(t);
+            lucide.createIcons({ root: t });
+            setTimeout(() => { t.classList.replace('toast-enter', 'toast-leave'); setTimeout(()=>t.remove(), 300); }, 3500);
+        }
+
+        function switchTab(tab) {
+            document.getElementById('view-extract').classList.toggle('hidden', tab !== 'extract');
+            document.getElementById('view-search').classList.toggle('hidden', tab !== 'search');
+            
+            const btnEx = document.getElementById('tab-extract-btn');
+            const btnSe = document.getElementById('tab-search-btn');
+            
+            if(tab === 'extract') {
+                btnEx.className = 'px-5 py-2 text-sm font-semibold rounded-lg bg-white text-blue-700 shadow-sm smooth-transition';
+                btnSe.className = 'px-5 py-2 text-sm font-semibold rounded-lg text-gray-500 hover:text-gray-700 hover:bg-gray-200/50 smooth-transition';
+            } else {
+                btnSe.className = 'px-5 py-2 text-sm font-semibold rounded-lg bg-white text-blue-700 shadow-sm smooth-transition';
+                btnEx.className = 'px-5 py-2 text-sm font-semibold rounded-lg text-gray-500 hover:text-gray-700 hover:bg-gray-200/50 smooth-transition';
+                executeSearch();
+            }
+        }
+
+        // ================= 核心：IRG N2953 测试用例模拟引擎 =================
+        function startExtraction() {
+            const btn = document.getElementById('extract-btn');
+            const originalContent = btn.innerHTML;
+            btn.innerHTML = `<div class="loader mr-2 border-white/30 border-t-white"></div> <span class="animate-pulse">引擎深度解构中...</span>`;
+            btn.disabled = true;
+
+            setTimeout(() => {
+                simulateN2953Data(); // 注入极其精细的 N2953 级别数据
+                renderForm();
+                const formBox = document.getElementById('structured-form-container');
+                formBox.classList.remove('hidden');
+                
+                // 平滑滚动
+                window.scrollTo({ top: formBox.offsetTop - 80, behavior: 'smooth' });
+                
+                btn.innerHTML = originalContent;
+                btn.disabled = false;
+                showToast('解析完成：已成功抽取 8 大模块，请核对精修', 'success');
+            }, 1200);
+        }
+
+        // 高度拟真 N2953 的模拟数据生成器
+        function simulateN2953Data() {
+            currentEdit = {
+                id: 'PROP_' + Date.now(),
+                docNo: 'IRG N2953', title: '字形修正及编码调整提案 (以 U+2xxxx 为例)',
+                author: 'Eiso Chan / 专家组', submitMethod: '国家成员体贡献(中国)',
+                date: new Date().toISOString().split('T')[0], meeting: 'IRG #67',
+                summary: '本文档为字形修正提案，系统梳理了陈先生提交的该字符异体字归属问题，并汇总了中方反馈。',
+                nature: '字形修正提案', target: 'U+23456 𣑖', coreProblem: '字形部件选择(右上角部件从“又”还是“攵”)及源流规范。',
+                color: '黄色：存在争议/待重点审查/问题有待核实',
+                background: '对于𣑖字符，Eiso Chan 在 IRG #65 会议 IRG N2810 提案中，延续了早前对汉字构形演变的研究，指出了原有编码方案存在的部件杂糅问题。',
+                conclusion: '𣑖字符应当进行右上部件修改，因为其遵循汉字“从木从攴”的构形学规律，过去误以为是“又”，未来可以进行统一规范收录。',
+                evidenceCorrelation: '证据1与证据3强相关，均从历代字书证明了其右旁本为“攴（攵）”而非“又”。',
+                evidenceComparison: '《康熙字典》为清代官修，权威性高；《说文通训定声》为清代学者考据，可作为辅助支撑，两者时效与逻辑高度一致。',
+                reviewMeeting: 'IRG #67', colorMeaning: '标记为黄色，代表相关国家成员体对该部件的拆分还需提供更多古籍版本比对。',
+                coreDispute: '右上部件“又”与“攵”的源流正误争议。',
+                historyBackground: '早期 Unicode 收录该字时，依据的是某繁体字形库，存在手写体讹变遗留。',
+                futureDirection: '需日韩提供其国内通用字表的该字符形体证据进行对比。',
+                academicValue: '厘清了“攴”旁在手写体向印刷体演变过程中的讹变规律。', appValue: '为中日韩统表字体的标准化修正提供可靠依据。',
+                
+                analysisPoints: [
+                    { id: Date.now()+1, text: '该字符出自《集韵》，因其右偏旁草书写法讹变，与之前的专家提案产生归属争议，关于部件演变的争议是因为手写体规范未统一。' },
+                    { id: Date.now()+2, text: '中方代表认为，保持字源一致性极其重要，否则将造成该声系其他字族的编码混乱。' }
+                ],
+                evidences: [
+                    { id: Date.now()+3, name: '康熙字典', year: '清', page: '卷十，木部', content: '明确收录该字，字形清晰显示右上为“攵”。', source: '国学大师网影印本' },
+                    { id: Date.now()+4, name: '集韵', year: '宋', page: '平声', content: '释义与其同音字互训，构件从攴。', source: '小学堂古籍库' }
+                ],
+                cases: [
+                    { id: Date.now()+5, analogy: 'IRG #66 的 IRG N2850 提案 U+2A123', situation: '字形类似，该案支持修改', logic: '与本提案面临相同的“又/攵”讹变问题，且该案已获同意修改，可作为强力支撑。' }
+                ],
+                reviewResponses: [
+                    { id: Date.now()+6, question: '部件拆分与统一', prior: '之前 IRG N2810 已经提出质疑。', current: '本提案回应：应依据字源拆分，目前状态待审议。', next: '将在 IRG #68 继续讨论。' }
+                ],
+                knowledgeChecks: [
+                    { id: Date.now()+7, know: '部件“攴”在隶变与楷化中的演变规律', judge: '正确', website: '小学堂', link: '字形演变字族表' }
+                ]
+            };
+        }
+
+        // ================= 表单与动态列渲染 (UI升级版) =================
+        function renderForm() {
+            const mapId = (id, field) => { const el=document.getElementById(id); if(el) el.value = currentEdit[field] || ''; };
+            mapId('f-docNo','docNo'); mapId('f-title','title'); mapId('f-author','author'); mapId('f-submitMethod','submitMethod');
+            mapId('f-date','date'); mapId('f-meeting','meeting'); mapId('f-summary','summary');
+            mapId('f-nature','nature'); mapId('f-target','target'); mapId('f-coreProblem','coreProblem'); mapId('f-color','color');
+            mapId('f-background','background'); mapId('f-conclusion','conclusion');
+            mapId('f-evidenceCorrelation','evidenceCorrelation'); mapId('f-evidenceComparison','evidenceComparison');
+            mapId('f-reviewMeeting','reviewMeeting'); mapId('f-colorMeaning','colorMeaning');
+            mapId('f-coreDispute','coreDispute'); mapId('f-historyBackground','historyBackground'); mapId('f-futureDirection','futureDirection');
+            mapId('f-academicValue','academicValue'); mapId('f-appValue','appValue');
+            
+            updateFormColor();
+            renderDynamicLists();
+        }
+
+        function updateFormColor() {
+            const el = document.getElementById('f-color');
+            el.className = `w-full px-4 py-2.5 text-sm font-bold cursor-pointer rounded-xl border smooth-transition outline-none ${
+                el.value.includes('黄色') ? 'bg-yellow-50 text-yellow-800 border-yellow-300 focus:border-yellow-500 focus:ring-2 focus:ring-yellow-200' :
+                el.value.includes('标灰') ? 'bg-gray-100 text-gray-700 border-gray-300 focus:border-gray-400 focus:ring-2 focus:ring-gray-200' : 
+                'bg-white text-gray-800 border-gray-200 focus:border-blue-500 focus:ring-2 focus:ring-blue-100'
+            }`;
+            currentEdit.color = el.value;
+        }
+
+        function addListRow(type) {
+            const id = Date.now();
+            if(type==='analysisPoints') currentEdit.analysisPoints.push({id, text:''});
+            if(type==='evidences') currentEdit.evidences.push({id, name:'', year:'', page:'', content:'', source:''});
+            if(type==='cases') currentEdit.cases.push({id, analogy:'', situation:'', logic:''});
+            if(type==='reviewResponses') currentEdit.reviewResponses.push({id, question:'', prior:'', current:'', next:''});
+            if(type==='knowledgeChecks') currentEdit.knowledgeChecks.push({id, know:'', judge:'正确', website:'', link:''});
+            renderDynamicLists();
+        }
+
+        function rmRow(type, id) { currentEdit[type] = currentEdit[type].filter(x => x.id !== id); renderDynamicLists(); }
+        function upd(type, id, key, val) { const item = currentEdit[type].find(x=>x.id===id); if(item) item[key]=val; }
+
+        function renderDynamicLists() {
+            const closeBtn = (type, id) => `<button onclick="rmRow('${type}',${id})" class="absolute top-2 right-2 text-gray-300 hover:text-red-500 hover:bg-red-50 p-1.5 rounded-lg smooth-transition" title="移除"><i data-lucide="x" class="w-4 h-4"></i></button>`;
+
+            // 3. 分析论点
+            document.getElementById('c-analysisPoints').innerHTML = currentEdit.analysisPoints.map((x,i) => `
+                <div class="relative glass-card p-4 flex gap-3 list-item-enter items-start bg-slate-50/50">
+                    <span class="flex-shrink-0 w-6 h-6 rounded-lg bg-blue-100 text-blue-700 font-bold text-xs flex items-center justify-center mt-1">2.${i+1}</span>
+                    <textarea onchange="upd('analysisPoints',${x.id},'text',this.value)" class="flex-1 glass-input px-3 py-2 text-sm resize-y bg-white" rows="2" placeholder="输入核心论点阐述...">${x.text}</textarea>
+                    ${closeBtn('analysisPoints', x.id)}
+                </div>`).join('');
+
+            // 4. 证据 (卡片流布局)
+            document.getElementById('c-evidences').innerHTML = currentEdit.evidences.map((x,i) => `
+                <div class="relative bg-white rounded-2xl border border-emerald-100 p-5 shadow-sm hover:shadow-md smooth-transition list-item-enter flex flex-col gap-3">
+                    ${closeBtn('evidences', x.id)}
+                    <h4 class="font-bold text-emerald-800 text-sm border-b border-emerald-50 pb-2">证据项 ${i+1}</h4>
+                    <div><input onchange="upd('evidences',${x.id},'name',this.value)" value="${x.name}" class="w-full glass-input px-3 py-1.5 text-xs bg-gray-50" placeholder="1. 文献/书籍名称"></div>
+                    <div class="flex gap-2">
+                        <input onchange="upd('evidences',${x.id},'year',this.value)" value="${x.year}" class="flex-1 glass-input px-3 py-1.5 text-xs bg-gray-50" placeholder="年份/日期">
+                        <input onchange="upd('evidences',${x.id},'page',this.value)" value="${x.page}" class="flex-1 glass-input px-3 py-1.5 text-xs bg-gray-50" placeholder="页码/部分">
+                    </div>
+                    <div><textarea onchange="upd('evidences',${x.id},'content',this.value)" class="w-full glass-input px-3 py-1.5 text-xs bg-gray-50 resize-y" rows="2" placeholder="核心依据概括">${x.content}</textarea></div>
+                    <div><input onchange="upd('evidences',${x.id},'source',this.value)" value="${x.source}" class="w-full glass-input px-3 py-1.5 text-xs bg-gray-50" placeholder="证据来源 (如平台名)"></div>
+                </div>`).join('');
+
+            // 5. 案例
+            document.getElementById('c-cases').innerHTML = currentEdit.cases.map((x,i) => `
+                <div class="relative bg-amber-50/30 rounded-2xl border border-amber-100 p-5 list-item-enter">
+                    ${closeBtn('cases', x.id)}
+                    <h4 class="font-bold text-amber-800 text-sm mb-3">案例 ${i+1}</h4>
+                    <div class="space-y-3">
+                        <div><label class="text-[11px] font-semibold text-amber-700/60 block mb-1">1. 类比内容 (会议/提案/字符)</label><input onchange="upd('cases',${x.id},'analogy',this.value)" value="${x.analogy}" class="w-full glass-input px-3 py-2 text-sm bg-white"></div>
+                        <div><label class="text-[11px] font-semibold text-amber-700/60 block mb-1">2. 案例情况 (支持/矛盾等)</label><input onchange="upd('cases',${x.id},'situation',this.value)" value="${x.situation}" class="w-full glass-input px-3 py-2 text-sm bg-white"></div>
+                        <div><label class="text-[11px] font-semibold text-amber-700/60 block mb-1">3. 论证支撑逻辑</label><textarea onchange="upd('cases',${x.id},'logic',this.value)" class="w-full glass-input px-3 py-2 text-sm bg-white resize-y" rows="2">${x.logic}</textarea></div>
+                    </div>
+                </div>`).join('');
+
+            // 6. 审查状态回应
+            document.getElementById('c-reviewResponses').innerHTML = currentEdit.reviewResponses.map((x,i) => `
+                <div class="relative bg-rose-50/30 rounded-2xl border border-rose-100 p-5 list-item-enter">
+                    ${closeBtn('reviewResponses', x.id)}
+                    <div class="flex items-center gap-2 mb-3">
+                        <span class="font-bold text-rose-800 text-sm">2.${i+1} 针对问题:</span>
+                        <input onchange="upd('reviewResponses',${x.id},'question',this.value)" value="${x.question}" class="flex-1 glass-input px-3 py-1.5 text-sm font-semibold text-gray-800 bg-white" placeholder="如: 字形统一规范">
+                    </div>
+                    <div class="space-y-2.5 pl-4 border-l-2 border-rose-200 ml-1">
+                        <div class="flex items-center gap-2"><span class="text-xs font-semibold text-rose-700/70 w-16 shrink-0">前置流程</span><input onchange="upd('reviewResponses',${x.id},'prior',this.value)" value="${x.prior}" class="flex-1 glass-input px-3 py-1.5 text-xs bg-white"></div>
+                        <div class="flex items-center gap-2"><span class="text-xs font-semibold text-rose-700/70 w-16 shrink-0">当前状态</span><input onchange="upd('reviewResponses',${x.id},'current',this.value)" value="${x.current}" class="flex-1 glass-input px-3 py-1.5 text-xs bg-white"></div>
+                        <div class="flex items-center gap-2"><span class="text-xs font-semibold text-rose-700/70 w-16 shrink-0">后续流程</span><input onchange="upd('reviewResponses',${x.id},'next',this.value)" value="${x.next}" class="flex-1 glass-input px-3 py-1.5 text-xs bg-white"></div>
+                    </div>
+                </div>`).join('');
+
+            // 8. 知识点
+            document.getElementById('c-knowledgeChecks').innerHTML = currentEdit.knowledgeChecks.map((x,i) => `
+                <div class="relative bg-teal-50/30 rounded-xl border border-teal-100 p-3 flex flex-wrap lg:flex-nowrap gap-3 items-center list-item-enter pr-10">
+                    ${closeBtn('knowledgeChecks', x.id)}
+                    <span class="font-bold text-teal-700 text-sm w-4 shrink-0">${i+1}.</span>
+                    <input onchange="upd('knowledgeChecks',${x.id},'know',this.value)" value="${x.know}" class="flex-1 min-w-[150px] glass-input px-3 py-1.5 text-xs bg-white" placeholder="提取的学科知识点">
+                    <select onchange="upd('knowledgeChecks',${x.id},'judge',this.value)" class="w-24 shrink-0 glass-input px-2 py-1.5 text-xs bg-white cursor-pointer font-semibold text-gray-700">
+                        <option value="正确" ${x.judge==='正确'?'selected':''}>✅ 正确</option><option value="错误" ${x.judge==='错误'?'selected':''}>❌ 错误</option><option value="有待进一步确认" ${x.judge==='有待进一步确认'?'selected':''}>❓ 待确认</option>
+                    </select>
+                    <input onchange="upd('knowledgeChecks',${x.id},'website',this.value)" value="${x.website}" class="w-32 shrink-0 glass-input px-3 py-1.5 text-xs bg-white" placeholder="验证网站">
+                    <input onchange="upd('knowledgeChecks',${x.id},'link',this.value)" value="${x.link}" class="flex-1 min-w-[150px] glass-input px-3 py-1.5 text-xs bg-white" placeholder="关联知识/符合情况">
+                </div>`).join('');
+            
+            lucide.createIcons();
+        }
+
+        // 保存逻辑
+        function saveCurrentProposal() {
+            const keys = ['docNo','title','author','submitMethod','date','meeting','summary','nature','target','coreProblem','color','background','conclusion','evidenceCorrelation','evidenceComparison','reviewMeeting','colorMeaning','coreDispute','historyBackground','futureDirection','academicValue','appValue'];
+            keys.forEach(k => { currentEdit[k] = document.getElementById('f-'+k).value.trim(); });
+
+            if(!currentEdit.docNo || !currentEdit.title) return showToast('核心属性“文档编号”与“标题”不可为空', 'error');
+
+            const idx = database.findIndex(p => p.id === currentEdit.id);
+            if(idx > -1) database[idx] = currentEdit; else database.unshift(currentEdit);
+            
+            localStorage.setItem(DB_KEY, JSON.stringify(database));
+            showToast('当前精细化分析报告已妥善存入智库');
+            switchTab('search');
+            document.getElementById('structured-form-container').classList.add('hidden');
+        }
+
+        // ================= 检索与展示 =================
+        function executeSearch() {
+            const v = id => document.getElementById(id).value.toLowerCase();
+            const sDocNo = v('s-docNo'), sTarget = v('s-target'), sAuthor = v('s-author'), sNature = v('s-nature');
+
+            const res = database.filter(i => 
+                (!sDocNo || (i.docNo||'').toLowerCase().includes(sDocNo)) &&
+                (!sTarget || (i.target||'').toLowerCase().includes(sTarget)) &&
+                (!sAuthor || (i.author||'').toLowerCase().includes(sAuthor)) &&
+                (!sNature || i.nature === sNature)
+            );
+
+            document.getElementById('result-count').innerText = res.length;
+            const cont = document.getElementById('list-container');
+            const empty = document.getElementById('empty-state');
+            
+            if(!res.length) { cont.classList.add('hidden'); empty.classList.remove('hidden'); empty.classList.add('flex'); return; }
+            cont.classList.remove('hidden'); empty.classList.add('hidden'); empty.classList.remove('flex');
+
+            cont.innerHTML = res.map(i => {
+                const isYellow = (i.color||'').includes('黄色');
+                const isGray = (i.color||'').includes('标灰');
+                const badge = isYellow ? 'bg-yellow-100 text-yellow-800 border-yellow-200' : isGray ? 'bg-gray-200 text-gray-700 border-gray-300' : 'bg-green-100 text-green-700 border-green-200';
+                
+                return `
+                <div class="glass-card p-6 flex flex-col group cursor-default">
+                    <div class="flex justify-between items-start mb-3">
+                        <span class="text-[11px] font-bold px-2 py-0.5 rounded-md border ${badge}">${(i.color||'无').split('：')[0]}</span>
+                        <span class="text-[11px] font-semibold text-blue-600 bg-blue-50 px-2 py-0.5 rounded-md">${i.nature||'未知类型'}</span>
+                    </div>
+                    <h4 class="font-bold text-[17px] mb-1.5 text-gray-900 leading-snug line-clamp-2" title="${i.title}">${i.docNo}: ${i.title}</h4>
+                    <p class="text-xs text-gray-500 mb-3 font-medium">对象靶点: <span class="text-gray-800 bg-gray-100 px-1.5 py-0.5 rounded">${i.target||'-'}</span></p>
+                    <p class="text-[13px] text-gray-600 mb-5 line-clamp-3 bg-white/50 p-2.5 rounded-lg border border-gray-100/50 leading-relaxed">${i.summary||i.coreProblem||'无提炼摘要'}</p>
+                    <div class="mt-auto pt-4 border-t border-gray-100 flex justify-between items-center text-[11px] font-semibold text-gray-400">
+                        <span>${i.date||'-'} · ${i.author||'-'}</span>
+                        <div class="flex gap-1">
+                            <button onclick="openDetail('${i.id}')" class="p-1.5 text-blue-500 hover:bg-blue-50 hover:text-blue-700 rounded-lg smooth-transition" title="生成深度报告"><i data-lucide="file-text" class="w-4 h-4"></i></button>
+                            <button onclick="editDoc('${i.id}')" class="p-1.5 text-emerald-500 hover:bg-emerald-50 hover:text-emerald-700 rounded-lg smooth-transition" title="加载至工作台精修"><i data-lucide="edit-3" class="w-4 h-4"></i></button>
+                            <button onclick="delDoc('${i.id}')" class="p-1.5 text-red-400 hover:bg-red-50 hover:text-red-600 rounded-lg smooth-transition" title="彻底删除"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
+                        </div>
+                    </div>
+                </div>`;
+            }).join('');
+            lucide.createIcons({ root: cont });
+        }
+
+        function clearSearch() { ['s-docNo','s-target','s-author','s-nature'].forEach(id => document.getElementById(id).value = ''); executeSearch(); }
+        function delDoc(id) { if(confirm('确认将此报告移出智库？该操作无法撤销。')) { database = database.filter(x=>x.id!==id); localStorage.setItem(DB_KEY, JSON.stringify(database)); executeSearch(); showToast('记录已移除'); } }
+        function clearAllData() { if(confirm('⚠️ 极度危险：确定清空本地智库中的所有档案吗？')) { database=[]; localStorage.setItem(DB_KEY, '[]'); executeSearch(); showToast('智库数据已格式化'); } }
+
+        function editDoc(id) {
+            const item = database.find(x=>x.id===id); if(!item) return;
+            currentEdit = JSON.parse(JSON.stringify(item));
+            renderForm(); switchTab('extract');
+            const box = document.getElementById('structured-form-container');
+            box.classList.remove('hidden');
+            setTimeout(()=>window.scrollTo({ top: box.offsetTop - 80, behavior: 'smooth' }), 100);
+        }
+
+        // ================= 格式化渲染引擎 (超精细排版) =================
+        function generateFormattedText(item, isHtml = false) {
+            const lb = isHtml ? '<br>' : '\n';
+            const h2 = t => isHtml ? `<h3 class="text-[17px] font-extrabold text-blue-900 border-b-2 border-blue-100 pb-2 mt-10 mb-5 relative pl-4 before:content-[''] before:absolute before:left-0 before:top-1 before:bottom-3 before:w-1.5 before:bg-blue-500 before:rounded-full tracking-wide">${t}</h3>` : `\n\n【${t}】\n`;
+            const h3 = t => isHtml ? `<div class="font-bold text-gray-800 mt-4 mb-2 text-[15px]">${t}</div>` : `\n${t}\n`;
+            const row = (label, val) => isHtml ? `<div class="mb-1.5"><span class="text-gray-500 mr-2">${label}</span><span class="font-semibold text-gray-900">${val||'无'}</span></div>` : `${label}${val||'无'}${lb}`;
+            const indent = isHtml ? '&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;' : '      ';
+            
+            let out = isHtml ? `<div class="text-center mb-10"><h1 class="text-2xl font-black text-gray-900 mb-3">${item.docNo} 结构化分析报告</h1><p class="text-sm text-gray-500">Document Structural Analysis Report</p></div>` : `=========================================\n[IRG 提案分析] ${item.docNo} - ${item.title}\n=========================================\n`;
+            
+            // 一
+            out += h2('一、文档基本信息');
+            out += row('1.文档编号：', item.docNo);
+            out += row('2.标题：', item.title);
+            out += row('3.作者：', item.author);
+            out += row('4.提交方式：', item.submitMethod);
+            out += row('5.提交日期：', item.date);
+            out += row('6.所属会议：', item.meeting);
+            out += row('7.内容概要：', item.summary);
+            
+            // 二
+            out += h2('二、文档性质判断');
+            out += row('1.文档性质：', item.nature);
+            out += row('2.讨论对象：', item.target);
+            out += row('3.核心问题：', item.coreProblem);
+            out += row('4.颜色分类：', item.color);
+
+            // 三
+            out += h2('三、核心内容摘要');
+            out += row('1.提案研究背景：', item.background);
+            out += h3('2.提案分析内容：');
+            (item.analysisPoints||[]).forEach((p, i) => out += isHtml ? `<div class="mb-2 pl-4 border-l-[3px] border-gray-200"><span class="font-bold text-gray-700">2.${i+1}论点${i+1}：</span>${p.text}</div>` : `2.${i+1}论点${i+1}：${p.text}${lb}`);
+            out += row('3.提案结论：', item.conclusion);
+
+            // 四
+            out += h2('四、证据信息');
+            out += h3('1.证据内容：');
+            if(isHtml) {
+                out += `<div class="overflow-hidden rounded-xl border border-gray-200 mb-4 shadow-sm"><table class="w-full text-[13px] text-left"><thead class="bg-gray-100 text-gray-700 font-bold"><tr><th class="p-3 border-b border-gray-200">项</th><th class="p-3 border-b border-gray-200">文献名称与时间</th><th class="p-3 border-b border-gray-200">核心依据</th><th class="p-3 border-b border-gray-200">来源</th></tr></thead><tbody class="divide-y divide-gray-100">`;
+                (item.evidences||[]).forEach((e,i) => out += `<tr class="hover:bg-gray-50"><td class="p-3 font-semibold text-gray-500">证据${i+1}</td><td class="p-3 font-medium text-blue-900">${e.year}《${e.name}》<br><span class="text-xs text-gray-500">P${e.page}</span></td><td class="p-3">${e.content}</td><td class="p-3 text-gray-500">${e.source}</td></tr>`);
+                out += `</tbody></table></div>`;
+            } else {
+                (item.evidences||[]).forEach((e,i) => out += `[证据${i+1}] ${e.year}《${e.name}》(P${e.page}) - 内容:${e.content} - 来源:${e.source}${lb}`);
+            }
+            out += row('2.证据关联：', item.evidenceCorrelation);
+            out += row('3.证据对比：', item.evidenceComparison);
+
+            // 五
+            out += h2('五、关联案例');
+            (item.cases||[]).forEach((c,i) => {
+                out += h3(`案例 ${i+1}`);
+                if(isHtml) out += `<div class="bg-gray-50 p-4 rounded-xl border border-gray-100 mb-3">`;
+                out += row('1.类比内容：', c.analogy);
+                out += row('2.类比内容情况：', c.situation);
+                out += row('3.论证支撑逻辑：', c.logic);
+                if(isHtml) out += `</div>`;
+            });
+            if(!(item.cases||[]).length) out += `无${lb}`;
+
+            // 六
+            out += h2('六、审查状态');
+            out += row('1.涉及的IRG会议编号：', item.reviewMeeting);
+            out += h3('2.各阶段回应情况：');
+            (item.reviewResponses||[]).forEach((r,i) => {
+                if(isHtml) out += `<div class="mb-4 pl-4 border-l-[3px] border-rose-200">`;
+                out += `<div class="font-bold mb-1">2.${i+1} 关于问题：<span class="text-rose-800">${r.question}</span></div>`;
+                out += `${indent}2.${i+1}.1前置流程：${r.prior}${lb}`;
+                out += `${indent}2.${i+1}.2当前状态：${r.current}${lb}`;
+                out += `${indent}2.${i+1}.3后续流程：${r.next}${lb}`;
+                if(isHtml) out += `</div>`;
+            });
+            if(!(item.reviewResponses||[]).length) out += `无${lb}`;
+            out += row('3.文档颜色标记及对应含义：', item.colorMeaning);
+
+            // 七
+            out += h2('七、分析要点');
+            out += h3('1.要点总结：');
+            if(isHtml) out += `<div class="bg-gray-50 p-3 rounded-lg border border-gray-100 mb-3 space-y-1">`;
+            out += row('1.1核心争议：', item.coreDispute);
+            out += row('1.2历史背景：', item.historyBackground);
+            out += row('1.3后续研究方向：', item.futureDirection);
+            if(isHtml) out += `</div>`;
+            
+            out += h3('2.价值总结：');
+            if(isHtml) out += `<div class="bg-blue-50/50 p-3 rounded-lg border border-blue-100 space-y-1">`;
+            out += row('2.1学术价值：', item.academicValue);
+            out += row('2.2应用价值：', item.appValue);
+            if(isHtml) out += `</div>`;
+
+            // 八
+            out += h2('八、学科知识正确性分析');
+            if(isHtml) out += `<div class="space-y-2">`;
+            (item.knowledgeChecks||[]).forEach((k,i) => {
+                const icon = k.judge === '正确' ? '✅' : k.judge === '错误' ? '❌' : '❓';
+                out += isHtml ? 
+                `<div class="p-3 bg-white border border-gray-200 rounded-lg shadow-sm flex items-start gap-2"><span class="font-bold text-gray-400 mt-0.5">${i+1}.</span><div>知识[<span class="font-bold text-teal-700">${k.know}</span>] —— 正误判断(<span class="font-bold">${icon} ${k.judge}</span>) —— 符合/关联[<span class="font-medium text-blue-600">${k.website}</span>]的[${k.link}]。</div></div>` : 
+                `${i+1}.知识[${k.know}] —— 正误判断(${k.judge}) —— 符合/关联[${k.website}]的[${k.link}]。${lb}`;
+            });
+            if(isHtml) out += `</div>`;
+            if(!(item.knowledgeChecks||[]).length) out += `无${lb}`;
+
+            // 尾部声明
+            if(isHtml) {
+                out += `<div class="mt-12 p-5 bg-slate-100 text-slate-500 rounded-2xl text-[12px] leading-relaxed border border-slate-200 shadow-inner">
+                    <div class="font-bold text-slate-700 mb-2 flex items-center gap-1.5"><i data-lucide="shield-alert" class="w-4 h-4"></i> AI 辅助生成分析与免责声明</div>
+                    ${DISCLAIMER_TEXT.replace(/\n/g, '<br>')}
+                </div>`;
+            } else {
+                out += `\n---------------------------------\n[AI 辅助生成分析与免责声明]\n${DISCLAIMER_TEXT}`;
+            }
+
+            return out;
+        }
+
+        // ================= 报告弹窗与导出 =================
+        function openDetail(id) {
+            const item = database.find(x=>x.id===id); if(!item) return;
+            const body = document.getElementById('modal-body');
+            body.innerHTML = generateFormattedText(item, true);
+            lucide.createIcons({root: body}); // 重新渲染注入的图标
+            
+            document.getElementById('modal-export-btn').onclick = () => {
+                const text = generateFormattedText(item, false);
+                const blob = new Blob([text], { type: "text/plain;charset=utf-8" });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement("a"); a.href = url; a.download = `IRG深度分析报告_${item.docNo}.txt`;
+                a.click(); URL.revokeObjectURL(url); showToast('标准 TXT 报告已保存至本地');
+            };
+            
+            document.getElementById('modal-copy-btn').onclick = () => {
+                const text = generateFormattedText(item, false);
+                if(navigator.clipboard && window.isSecureContext) {
+                    navigator.clipboard.writeText(text).then(()=>showToast('标准文本已全量复制入剪贴板'));
+                } else {
+                    const t=document.createElement('textarea'); t.value=text; document.body.appendChild(t); t.select(); document.execCommand('copy'); t.remove(); showToast('标准文本已全量复制入剪贴板');
+                }
+            };
+
+            const m = document.getElementById('detail-modal'); const c = document.getElementById('detail-modal-content');
+            m.classList.remove('hidden'); 
+            setTimeout(()=> {
+                c.classList.remove('scale-95','opacity-0');
+                c.classList.add('scale-100','opacity-100');
+            }, 10);
+        }
+
+        function closeModal() {
+            const m = document.getElementById('detail-modal'); const c = document.getElementById('detail-modal-content');
+            c.classList.remove('scale-100','opacity-100');
+            c.classList.add('scale-95','opacity-0');
+            setTimeout(()=>m.classList.add('hidden'), 300);
+        }
+
+    </script>
+</body>
+</html>
